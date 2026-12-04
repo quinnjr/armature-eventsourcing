@@ -138,6 +138,7 @@
 
 pub mod aggregate;
 pub mod repository;
+mod rfc3339;
 pub mod store;
 
 pub use aggregate::{Aggregate, AggregateError, AggregateRoot, Snapshot};
