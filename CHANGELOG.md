@@ -9,8 +9,11 @@ Earlier changes are recorded in the workspace [`CHANGELOG.md`](../CHANGELOG.md).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-04
+
 ### Changed
 
+- Requires `armature-events` 0.4.
 - **Breaking:** replaced `chrono` with `time` 0.3 (`chrono` is unmaintained, RUSTSEC-2026-0543). Public API change: `Snapshot::timestamp: chrono::DateTime<Utc>` → `time::OffsetDateTime` (always UTC; `Snapshot::new` uses `OffsetDateTime::now_utc()`). The serde wire format is unchanged: `timestamp` is still written byte-for-byte as chrono wrote it (RFC 3339 in UTC with a `Z` suffix and a 0/3/6/9-digit fraction, e.g. `"2026-01-02T03:04:05.120Z"`), any RFC 3339 value is accepted on input and normalized to UTC, so snapshots stored by earlier versions still deserialize. Code that reads `snapshot.timestamp` must use `time` instead of `chrono`. `chrono` is still pulled in transitively through the published `armature-events` 0.3 until it is released on `time`.
 - Raised the MSRV to Rust 1.100 (`rust-version = "1.100"`); the CI MSRV job now checks on 1.100.0.
 
