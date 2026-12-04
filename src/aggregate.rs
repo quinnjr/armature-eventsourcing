@@ -2,9 +2,9 @@
 
 use armature_events::DomainEvent;
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
+use time::OffsetDateTime;
 
 /// Aggregate trait
 ///
@@ -145,8 +145,9 @@ pub struct Snapshot {
     /// Version at snapshot
     pub version: u64,
 
-    /// Snapshot timestamp
-    pub timestamp: DateTime<Utc>,
+    /// Snapshot timestamp (UTC; serialized as RFC 3339)
+    #[serde(with = "crate::rfc3339")]
+    pub timestamp: OffsetDateTime,
 
     /// Serialized state
     pub state: serde_json::Value,
@@ -164,7 +165,7 @@ impl Snapshot {
             aggregate_id,
             aggregate_type,
             version,
-            timestamp: Utc::now(),
+            timestamp: OffsetDateTime::now_utc(),
             state,
         }
     }
@@ -208,5 +209,50 @@ mod tests {
         assert_eq!(snapshot.aggregate_id, "test-1");
         assert_eq!(snapshot.version, 10);
         assert_eq!(snapshot.state, state);
+    }
+
+    const SNAPSHOT_JSON: &str = r#"{"aggregate_id":"acc-1","aggregate_type":"Account","version":7,"timestamp":"2026-01-02T03:04:05.123Z","state":{"count":42}}"#;
+
+    fn fixed_snapshot() -> Snapshot {
+        Snapshot {
+            aggregate_id: "acc-1".to_string(),
+            aggregate_type: "Account".to_string(),
+            version: 7,
+            timestamp: OffsetDateTime::from_unix_timestamp(1_767_323_045)
+                .unwrap()
+                .replace_millisecond(123)
+                .unwrap(),
+            state: serde_json::json!({"count": 42}),
+        }
+    }
+
+    #[test]
+    fn snapshot_json_is_pinned() {
+        assert_eq!(
+            serde_json::to_string(&fixed_snapshot()).unwrap(),
+            SNAPSHOT_JSON
+        );
+    }
+
+    #[test]
+    fn snapshot_timestamp_keeps_chronos_fraction_padding() {
+        // chrono pads the fraction to 3/6/9 digits; `time`'s own RFC 3339
+        // would write `.12` here and change the stored bytes.
+        let mut snapshot = fixed_snapshot();
+        snapshot.timestamp = snapshot.timestamp.replace_millisecond(120).unwrap();
+        let json = serde_json::to_string(&snapshot).unwrap();
+        assert_eq!(json, SNAPSHOT_JSON.replace("05.123Z", "05.120Z"));
+    }
+
+    #[test]
+    fn snapshot_deserializes_chrono_json() {
+        // SNAPSHOT_JSON is byte-for-byte what the chrono-based version wrote.
+        let parsed: Snapshot = serde_json::from_str(SNAPSHOT_JSON).unwrap();
+        assert_eq!(parsed.timestamp, fixed_snapshot().timestamp);
+        assert_eq!(parsed.version, 7);
+
+        let offset_form = SNAPSHOT_JSON.replace("05.123Z", "05.123456789+00:00");
+        let parsed: Snapshot = serde_json::from_str(&offset_form).unwrap();
+        assert_eq!(parsed.timestamp.nanosecond(), 123_456_789);
     }
 }
